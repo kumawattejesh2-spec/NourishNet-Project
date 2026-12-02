@@ -16,6 +16,21 @@ export async function login(req: Request, res: Response) {
   return res.json({ success: true, data: result });
 }
 
+export async function register(req: Request, res: Response) {
+  const { name, email, password, studentId, course, hostel } = req.body;
+  if (!name || !email || !password) {
+    return res.status(400).json({ success: false, error: { message: "Name, email and password are required" } });
+  }
+  const result = await authService.registerStudent({ name, email, password, studentId, course, hostel });
+  res.cookie("nourishnet_session", result.token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 7 * 24 * 60 * 60 * 1000
+  });
+  return res.status(201).json({ success: true, data: result });
+}
+
 export async function logout(_req: Request, res: Response) {
   res.clearCookie("nourishnet_session");
   return res.json({ success: true, data: { message: "Logged out successfully" } });

@@ -4,17 +4,11 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Star, CheckCircle2, AlertCircle, Lock } from "lucide-react";
 import { apiRequest } from "../../../../api/client";
 import { PageTransition } from "../../../../components/motion/MotionPrimitives";
+import { QUICK_FEEDBACK_TAGS, MEAL_LABELS, MealType } from "../../../../constants/messMenu";
 
-type Meal = { id: string; mealType: string; timing?: string; dishes: { dishId: string; dishName: string }[] };
+type Meal = { id: string; mealType: MealType; timing?: string; dishes: { dishId: string; dishName: string }[] };
 
-const FEEDBACK_CATEGORIES = [
-  "Taste",
-  "Food Quality",
-  "Freshness",
-  "Portion Size",
-  "Oil and Spice Level",
-  "Variety"
-];
+const FEEDBACK_CATEGORIES = QUICK_FEEDBACK_TAGS;
 
 const RATING_LABELS = ["", "1 — Very Poor", "2 — Poor", "3 — Average", "4 — Good", "5 — Excellent"];
 
@@ -177,7 +171,7 @@ export function FoodfeedbackPage() {
                 <option value="">Choose a meal</option>
                 {meals.map(m => (
                   <option key={m.id} value={m.id}>
-                    {m.mealType === "snacks" ? "Evening Snacks" : m.mealType.charAt(0).toUpperCase() + m.mealType.slice(1)}
+                    {MEAL_LABELS[m.mealType] || m.mealType}
                   </option>
                 ))}
               </select>

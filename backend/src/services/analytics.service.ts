@@ -15,6 +15,7 @@ export const analyticsService = {
     const inventory = dbStore.get("inventory").filter(i => i.messId === messId);
     const meals = dbStore.get("meals").filter(m => m.messId === messId);
     const recommendations = dbStore.get("recommendations").filter(r => r.messId === messId);
+    const totalDemoStudents = dbStore.get("users").filter(u => u.messId === messId && u.role === "student").length;
 
     const todayMeals = meals.filter(m => m.serviceDate === today && m.status === "published");
     const lowStockItems = inventory.filter(i => i.quantity <= i.reorderLevel);
@@ -28,6 +29,7 @@ export const analyticsService = {
 
     return {
       overview: {
+        totalDemoStudents,
         totalFeedback: fbAnalytics.totalFeedback,
         liveFeedbackCount: fbAnalytics.liveCount,
         demoFeedbackCount: fbAnalytics.demoCount,

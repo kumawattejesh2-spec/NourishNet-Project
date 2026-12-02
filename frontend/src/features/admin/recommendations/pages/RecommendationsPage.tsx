@@ -11,24 +11,40 @@ export function RecommendationsPage() {
   const [serviceDate, setServiceDate] = useState(new Date().toISOString().split("T")[0]);
   const [expectedStudents, setExpectedStudents] = useState(420);
   const [loading, setLoading] = useState(true);
+  const [simulatingStage, setSimulatingStage] = useState("");
   const [publishing, setPublishing] = useState(false);
   const [adminNote, setAdminNote] = useState("");
 
-  const fetchRecommendations = async () => {
+  const fetchRecommendations = async (animate = false) => {
     setLoading(true);
+    if (animate) {
+      const stages = [
+        "Reading student food preferences...",
+        "Evaluating feedback ratings & quick tags...",
+        "Checking ingredient availability in inventory...",
+        "Analyzing menu variety & food waste records..."
+      ];
+      for (const st of stages) {
+        setSimulatingStage(st);
+        await new Promise(r => setTimeout(r, 320));
+      }
+    }
     try {
       const [recRes, histRes] = await Promise.all([
         apiRequest<{ data: any }>(
-          `/admin/recommendations?mealType=${mealType}&serviceDate=${serviceDate}&expectedStudents=${expectedStudents}`
+          `/admin/recommendations/generate?mealType=${mealType}&serviceDate=${serviceDate}&expectedStudents=${expectedStudents}`,
+          { method: "POST" }
         ),
         apiRequest<{ data: { history: any[] } }>("/admin/recommendations/history")
       ]);
       setData(recRes.data || null);
       setHistory(histRes.data?.history || []);
+      if (animate) showToast("Smart menu recommendation generated (AI Simulation — Demo Mode).", "success");
     } catch (e: any) {
       showToast(e?.message || "Failed to generate recommendations", "error");
     } finally {
       setLoading(false);
+      setSimulatingStage("");
     }
   };
 
@@ -115,7 +131,7 @@ export function RecommendationsPage() {
           >
             <option value="breakfast">Breakfast</option>
             <option value="lunch">Lunch</option>
-            <option value="snacks">Evening Snacks</option>
+            <option value="snacks">High Tea</option>
             <option value="dinner">Dinner</option>
           </select>
           <input
@@ -129,14 +145,22 @@ export function RecommendationsPage() {
           />
           <button
             type="button"
-            onClick={fetchRecommendations}
+            onClick={() => fetchRecommendations(true)}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#245B45] text-white text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#123B2A] hover:bg-[#16865A] text-white text-xs font-bold transition disabled:opacity-60"
           >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Re-evaluate
+            <Sparkles size={14} className={loading ? "animate-spin" : ""} />
+            {loading ? "Generating..." : "GENERATE SMART MENU"}
           </button>
         </div>
       </div>
+
+      {simulatingStage && (
+        <div className="bg-[#EAF3EC] border border-[#16865A]/30 rounded-2xl p-4 flex items-center gap-3 text-xs font-semibold text-[#123B2A]">
+          <RefreshCw size={15} className="animate-spin text-[#16865A]" />
+          <span>AI Simulation — Demo Mode: {simulatingStage}</span>
+        </div>
+      )}
 
       {/* Why This Menu Panel */}
       <section className="bg-[#EAF3EC] border border-[#BFE0C7] rounded-2xl p-6 space-y-4">
@@ -145,8 +169,8 @@ export function RecommendationsPage() {
             <Sparkles size={19} className="text-[#245B45]" />
             <h2 className="font-['Manrope'] font-bold text-lg">WHY THIS MENU?</h2>
           </div>
-          <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-white text-[#245B45] border border-[#CBE0D0]">
-            Rule-Based Explainable Engine · Admin Approval Mandatory
+          <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-white text-[#16865A] border border-[#CBE0D0]">
+            AI Simulation — Demo Mode · Rule-Based Engine
           </span>
         </div>
 

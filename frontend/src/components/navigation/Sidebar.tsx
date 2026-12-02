@@ -1,7 +1,8 @@
 import { NavLink, useNavigate } from "react-router-dom";
-import { Leaf, LogOut, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { LogOut, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { roleNavigation } from "../../constants/navigation";
 import { Role, useAuth } from "../../app/AuthContext";
+import { NourishNetLogo } from "../shared/NourishNetLogo";
 
 export function Sidebar({
   role,
@@ -40,15 +41,8 @@ export function Sidebar({
         } w-64 ${mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
         <div className="px-4 py-5 flex items-center justify-between border-b border-[#F0F4F0]">
-          <NavLink to="/" className="inline-flex items-center gap-2.5 font-['Manrope'] font-extrabold text-lg text-[#173D30] overflow-hidden">
-            <span className="w-9 h-9 rounded-xl bg-[#245B45] text-white grid place-items-center shrink-0">
-              <Leaf size={18} />
-            </span>
-            {!collapsed && (
-              <span className="truncate">
-                Nourish<span className="text-[#245B45]">Net</span>
-              </span>
-            )}
+          <NavLink to="/" className="overflow-hidden">
+            <NourishNetLogo variant={collapsed ? "icon" : "horizontal"} theme="light" />
           </NavLink>
 
           {onToggleCollapse && (
@@ -77,7 +71,7 @@ export function Sidebar({
         <div className="px-4 pt-4 pb-2">
           {!collapsed && (
             <p className="text-[10px] font-extrabold tracking-widest uppercase text-[#7B857D] px-2">
-              Mess Admin Portal
+              {role === "super_admin" ? "Super Admin Portal" : role === "mess_admin" ? "Mess Admin Portal" : "Student Portal"}
             </p>
           )}
         </div>

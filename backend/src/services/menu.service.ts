@@ -3,12 +3,9 @@ import { AppError } from "../utils/AppError";
 import { MealType } from "../types/domain.types";
 import { feedbackService } from "./feedback.service";
 
-const DEFAULT_TIMINGS: Record<MealType, string> = {
-  breakfast: "7:30 AM – 9:30 AM",
-  lunch: "12:30 PM – 2:30 PM",
-  snacks: "4:45 PM – 5:45 PM",
-  dinner: "7:30 PM – 9:30 PM"
-};
+import { MEAL_TIMINGS, COMMON_DAILY_ITEMS, WEEKLY_MENU_SCHEDULE } from "../data/weeklyMessMenu";
+
+const DEFAULT_TIMINGS: Record<MealType, string> = { ...MEAL_TIMINGS };
 
 const MEAL_ORDER: Record<string, number> = { breakfast: 0, lunch: 1, snacks: 2, dinner: 3 };
 
@@ -40,12 +37,28 @@ function enrichMeals(meals: Meal[], dishCatalog: Dish[], dishRatings: Record<str
 export const menuService = {
   async getTodayMenu(messId: string, includeDrafts = false) {
     const today = new Date().toISOString().split("T")[0];
-    const meals = dbStore
-      .get("meals")
-      .filter(m => m.messId === messId && m.serviceDate === today && (includeDrafts || m.status === "published"));
+    const allMeals = dbStore.get("meals").filter(m => m.messId === messId && (includeDrafts || m.status === "published"));
+    let meals = allMeals.filter(m => m.serviceDate === today);
+
+    // Fallback to matching day-of-week in the active weekly schedule if current date is outside Nov 30 - Dec 6, 2026
+    if (meals.length === 0) {
+      const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+      const todayDayName = dayNames[new Date().getDay()];
+      const matchedDay = WEEKLY_MENU_SCHEDULE.find(d => d.dayName === todayDayName) || WEEKLY_MENU_SCHEDULE[0];
+      meals = allMeals.filter(m => m.serviceDate === matchedDay.date);
+    }
+
     const dishes = dbStore.get("dishes");
     const summary = await feedbackService.getPublicFeedbackSummary(messId);
     return enrichMeals(meals, dishes, summary.dishRatings);
+  },
+
+  getCommonDailyItems(messId: string) {
+    const mess = dbStore.get("messes").find(m => m.id === messId);
+    return {
+      commonDailyItems: mess?.commonDailyItems || COMMON_DAILY_ITEMS,
+      mealTimings: mess?.mealTimings || MEAL_TIMINGS
+    };
   },
 
   async getWeeklyMenu(messId: string, includeDrafts = false) {

@@ -1,11 +1,14 @@
 import { useState, useEffect } from "react";
-import { Utensils, Plus, Building2, MapPin } from "lucide-react";
+import { Plus, Building2, MapPin, Clock } from "lucide-react";
 import { apiRequest } from "../../../../api/client";
+import { useToast } from "../../../../app/ToastContext";
+import { PageTransition } from "../../../../components/motion/MotionPrimitives";
 
 export function MessmanagementPage() {
+  const { showToast } = useToast();
   const [messes, setMesses] = useState<any[]>([]);
   const [showAdd, setShowAdd] = useState(false);
-  const [form, setForm] = useState({ name: "", campus: "North Campus" });
+  const [form, setForm] = useState({ name: "", campus: "Mahapura Campus", city: "Jaipur, Rajasthan" });
 
   useEffect(() => {
     loadMesses();
@@ -13,80 +16,115 @@ export function MessmanagementPage() {
 
   const loadMesses = async () => {
     try {
-      const res = await apiRequest<{ success: boolean; data: { messes: any[] } }>("/admin/messes");
+      const res = await apiRequest<{ success: boolean; data: { messes: any[] } }>("/super/messes");
       if (res.data?.messes) setMesses(res.data.messes);
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      showToast(e?.message || "Failed to load messes", "error");
     }
   };
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await apiRequest("/admin/messes", {
+      await apiRequest("/super/messes", {
         method: "POST",
         body: JSON.stringify(form)
       });
+      showToast(`${form.name} registered.`, "success");
       setShowAdd(false);
-      setForm({ name: "", campus: "North Campus" });
+      setForm({ name: "", campus: "Mahapura Campus", city: "Jaipur, Rajasthan" });
       loadMesses();
     } catch {
-      alert("Failed to add mess");
+      showToast("Failed to add mess", "error");
     }
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "14px" }}>
+    <PageTransition className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="eyebrow" style={{ color: "var(--green)", fontWeight: 700 }}>CAMPUS FACILITIES</p>
-          <h1 style={{ fontSize: "24px", margin: "4px 0" }}>Mess Facility Directory</h1>
-          <p className="muted" style={{ fontSize: "14px" }}>Oversee participating university dining halls and campus allocations.</p>
+          <p className="text-xs font-bold uppercase tracking-wider text-[#16865A]">CAMPUS FACILITIES</p>
+          <h1 className="font-['Manrope'] font-extrabold text-2xl sm:text-3xl text-[#123B2A] mt-1">Mess Facility Directory</h1>
+          <p className="text-sm text-[#5F6F66] mt-1">Oversee participating university dining halls and campus allocations.</p>
         </div>
 
         <button
+          type="button"
           onClick={() => setShowAdd(!showAdd)}
-          style={{ padding: "9px 16px", background: "var(--green)", color: "#fff", border: "none", borderRadius: "8px", fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", gap: "6px" }}
+          className="inline-flex items-center gap-2 bg-[#123B2A] hover:bg-[#16865A] text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition"
         >
-          <Plus size={16} /> Register New Mess
+          <Plus size={15} /> {showAdd ? "Close Form" : "Register New Mess"}
         </button>
       </div>
 
       {showAdd && (
-        <form onSubmit={handleAdd} style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "12px", padding: "20px", display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: "12px", alignItems: "flex-end" }}>
-          <div>
-            <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>Mess Facility Name</label>
-            <input type="text" required placeholder="e.g. East Campus Dining Hall" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} style={{ width: "100%", padding: "8px 10px", border: "1px solid #d1d5db", borderRadius: "6px", fontSize: "13px" }} />
-          </div>
-          <div>
-            <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>Campus Zone</label>
-            <input type="text" required value={form.campus} onChange={e => setForm({ ...form, campus: e.target.value })} style={{ width: "100%", padding: "8px 10px", border: "1px solid #d1d5db", borderRadius: "6px", fontSize: "13px" }} />
-          </div>
-          <button type="submit" style={{ padding: "9px 16px", background: "var(--green)", color: "#fff", border: "none", borderRadius: "6px", fontWeight: 600, cursor: "pointer", height: "36px" }}>Register</button>
+        <form onSubmit={handleAdd} className="bg-white border border-[#E2EAE3] rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+          <label className="block space-y-1">
+            <span className="text-xs font-semibold">Mess Facility Name</span>
+            <input
+              type="text"
+              required
+              placeholder="e.g. East Campus Dining Hall"
+              value={form.name}
+              onChange={e => setForm({ ...form, name: e.target.value })}
+              className="w-full px-3 py-2 border border-[#D4DFD6] rounded-xl text-xs"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-xs font-semibold">Campus</span>
+            <input
+              type="text"
+              required
+              value={form.campus}
+              onChange={e => setForm({ ...form, campus: e.target.value })}
+              className="w-full px-3 py-2 border border-[#D4DFD6] rounded-xl text-xs"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-xs font-semibold">City</span>
+            <input
+              type="text"
+              required
+              value={form.city}
+              onChange={e => setForm({ ...form, city: e.target.value })}
+              className="w-full px-3 py-2 border border-[#D4DFD6] rounded-xl text-xs"
+            />
+          </label>
+          <button type="submit" className="bg-[#123B2A] hover:bg-[#16865A] text-white text-xs font-semibold px-4 py-2.5 rounded-xl">
+            Save Facility
+          </button>
         </form>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "18px" }}>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {messes.map(m => (
-          <div key={m.id} style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "12px", padding: "20px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px" }}>
-              <span style={{ width: "36px", height: "36px", borderRadius: "8px", background: "#ecfdf5", color: "var(--green)", display: "grid", placeItems: "center" }}>
-                <Building2 size={20} />
-              </span>
-              <div>
-                <b style={{ fontSize: "15px", display: "block" }}>{m.name}</b>
-                <span style={{ fontSize: "12px", color: "var(--muted)", display: "flex", alignItems: "center", gap: "4px" }}>
-                  <MapPin size={12} /> {m.campus}
-                </span>
+          <div key={m.id} className="bg-white border border-[#E2EAE3] rounded-2xl p-5 space-y-3">
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#EAF3EC] text-[#16865A] grid place-items-center">
+                  <Building2 size={18} />
+                </div>
+                <div>
+                  <h2 className="font-['Manrope'] font-bold text-lg text-[#123B2A]">{m.name}</h2>
+                  <p className="text-xs text-[#5F6F66] flex items-center gap-1">
+                    <MapPin size={12} /> {m.institution} · {m.campus}
+                  </p>
+                </div>
               </div>
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#EAF3EC] text-[#16865A]">Active</span>
             </div>
-            <div style={{ paddingTop: "12px", borderTop: "1px solid #f3f4f6", display: "flex", justifyContent: "space-between", fontSize: "12px", color: "var(--muted)" }}>
-              <span>Status: <b style={{ color: "#16a34a" }}>Operational</b></span>
-              <span>Timezone: {m.timezone}</span>
-            </div>
+
+            {m.mealTimings && (
+              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#F0F4F0] text-xs text-[#4D5D54]">
+                <span className="flex items-center gap-1"><Clock size={11} className="text-[#16865A]" /> Breakfast: {m.mealTimings.breakfast}</span>
+                <span className="flex items-center gap-1"><Clock size={11} className="text-[#16865A]" /> Lunch: {m.mealTimings.lunch}</span>
+                <span className="flex items-center gap-1"><Clock size={11} className="text-[#16865A]" /> High Tea: {m.mealTimings.snacks}</span>
+                <span className="flex items-center gap-1"><Clock size={11} className="text-[#16865A]" /> Dinner: {m.mealTimings.dinner}</span>
+              </div>
+            )}
           </div>
         ))}
       </div>
-    </div>
+    </PageTransition>
   );
 }

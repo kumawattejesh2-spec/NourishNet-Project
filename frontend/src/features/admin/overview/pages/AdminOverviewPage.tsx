@@ -161,7 +161,7 @@ export function AdminOverviewPage() {
               </div>
 
               <span className="text-xs text-[#829087]">
-                Based on available records
+                Demo Dataset · {ov?.totalDemoStudents ?? 0} Demo Students
               </span>
             </div>
 

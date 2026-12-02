@@ -17,9 +17,9 @@ export const authenticate: RequestHandler = (req, res, next) => {
     return res.status(401).json({ success: false, error: { message: "Invalid or expired session. Please log in again." } });
   }
 
-  const user = dbStore.get("users").find(u => u.id === payload.id && u.isActive && u.role === "mess_admin");
+  const user = dbStore.get("users").find(u => u.id === payload.id && u.isActive);
   if (!user) {
-    return res.status(401).json({ success: false, error: { message: "Admin account not found or disabled." } });
+    return res.status(401).json({ success: false, error: { message: "Account not found or disabled." } });
   }
 
   req.user = {

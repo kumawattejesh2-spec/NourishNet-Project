@@ -1,7 +1,8 @@
 import { createContext, useContext, useMemo, useState, useEffect, ReactNode } from "react";
 import { apiRequest } from "../api/client";
+import { DEMO_ACCOUNTS } from "../constants/messMenu";
 
-export type Role = "mess_admin";
+export type Role = "student" | "mess_admin" | "super_admin";
 
 export interface User {
   id: string;
@@ -9,12 +10,18 @@ export interface User {
   email: string;
   role: Role;
   messId?: string;
+  studentId?: string;
+  course?: string;
+  section?: string;
+  hostel?: string;
 }
 
 interface AuthValue {
   user: User | null;
   loading: boolean;
   login: (email: string, pass: string) => Promise<User>;
+  demoLogin: (role: Role) => Promise<User>;
+  registerStudent: (data: { name: string; email: string; password: string; studentId?: string; course?: string; hostel?: string }) => Promise<User>;
   logout: () => Promise<void>;
   setUser: (u: User | null) => void;
 }
@@ -29,8 +36,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let mounted = true;
     async function checkCurrent() {
       try {
-        const res = await apiRequest<{ success: boolean; data: { user: User } }>("/auth/admin/me");
-        if (mounted && res.data?.user?.role === "mess_admin") {
+        const res = await apiRequest<{ success: boolean; data: { user: User } }>("/auth/me");
+        if (mounted && res.data?.user) {
           setUser(res.data.user);
         }
       } catch {
@@ -46,21 +53,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = async (email: string, pass: string): Promise<User> => {
-    const res = await apiRequest<{ success: boolean; data: { user: User; token: string } }>("/auth/admin/login", {
+    const res = await apiRequest<{ success: boolean; data: { user: User; token: string } }>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password: pass })
     });
     const loggedUser = res.data.user;
-    if (loggedUser.role !== "mess_admin") {
-      throw new Error("Unauthorized account type.");
-    }
     setUser(loggedUser);
     return loggedUser;
   };
 
+  const demoLogin = async (role: Role): Promise<User> => {
+    const creds = DEMO_ACCOUNTS[role];
+    return login(creds.email, creds.password);
+  };
+
+  const registerStudent = async (data: {
+    name: string;
+    email: string;
+    password: string;
+    studentId?: string;
+    course?: string;
+    hostel?: string;
+  }): Promise<User> => {
+    const res = await apiRequest<{ success: boolean; data: { user: User; token: string } }>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(data)
+    });
+    const createdUser = res.data.user;
+    setUser(createdUser);
+    return createdUser;
+  };
+
   const logout = async () => {
     try {
-      await apiRequest("/auth/admin/logout", { method: "POST" });
+      await apiRequest("/auth/logout", { method: "POST" });
     } catch {
       // Ignore network errors on logout
     }
@@ -68,7 +94,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   };
 
-  const value = useMemo(() => ({ user, loading, login, logout, setUser }), [user, loading]);
+  const value = useMemo(
+    () => ({ user, loading, login, demoLogin, registerStudent, logout, setUser }),
+    [user, loading]
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

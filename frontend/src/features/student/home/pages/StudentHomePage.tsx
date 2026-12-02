@@ -11,22 +11,29 @@ import {
   ArrowRight,
   CheckCircle2,
   Shield,
-  MessageSquareHeart
+  MessageSquareHeart,
+  Sparkles,
+  Megaphone,
+  Clock
 } from "lucide-react";
 import { apiRequest } from "../../../../api/client";
+import { useAuth } from "../../../../app/AuthContext";
+import { MEAL_LABELS, MEAL_TIMINGS, MealType } from "../../../../constants/messMenu";
 import { PageTransition, StaggerContainer, StaggerItem, HoverCard, NourishLoader } from "../../../../components/motion/MotionPrimitives";
 
 interface DishItem {
   dishId: string;
   dishName: string;
   category: string;
+  isVegetarian?: boolean;
+  dietaryTags?: string[];
   averageRating?: number | null;
   ratingCount?: number;
 }
 
 interface MealItem {
   id: string;
-  mealType: string;
+  mealType: MealType;
   timing?: string;
   dishes: DishItem[];
 }
@@ -63,8 +70,10 @@ const nutritionInsights = [
 ];
 
 export function StudentHomePage() {
+  const { user } = useAuth();
   const [meals, setMeals] = useState<MealItem[]>([]);
   const [summary, setSummary] = useState<PublicFeedbackSummary | null>(null);
+  const [announcements, setAnnouncements] = useState<Array<{ id: string; title: string; content: string; priority: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [sessionSubmissions, setSessionSubmissions] = useState<Array<{ dishName: string; rating: number; createdAt: string }>>([]);
 
@@ -78,14 +87,53 @@ export function StudentHomePage() {
 
     Promise.all([
       apiRequest<{ data: { meals: MealItem[] } }>("/public/menu/today").catch(() => ({ data: { meals: [] } })),
-      apiRequest<{ data: PublicFeedbackSummary }>("/public/feedback/summary").catch(() => ({ data: null }))
+      apiRequest<{ data: PublicFeedbackSummary }>("/public/feedback/summary").catch(() => ({ data: null })),
+      apiRequest<{ data: { announcements: any[] } }>("/announcements").catch(() => ({ data: { announcements: [] } }))
     ])
-      .then(([mRes, sRes]) => {
+      .then(([mRes, sRes, aRes]) => {
         setMeals(mRes.data?.meals || []);
         if (sRes.data) setSummary(sRes.data);
+        setAnnouncements(aRes.data?.announcements || []);
       })
       .finally(() => setLoading(false));
   }, []);
+
+  const currentHour = new Date().getHours();
+  const nextMealType: MealType =
+    currentHour < 9 ? "breakfast" : currentHour < 14 ? "lunch" : currentHour < 18 ? "snacks" : "dinner";
+
+  const studentPrefs = (() => {
+    try {
+      const raw = localStorage.getItem("nourishnet.student.prefs");
+      return raw ? JSON.parse(raw) : { isVegetarian: true, lessOily: true, healthyPreference: true, preferredDishIds: [] };
+    } catch {
+      return { isVegetarian: true, lessOily: true, healthyPreference: true, preferredDishIds: [] };
+    }
+  })();
+
+  const smartPicks = meals
+    .flatMap(m => m.dishes.map(d => ({ ...d, mealType: m.mealType })))
+    .filter(d => !studentPrefs.isVegetarian || d.isVegetarian !== false)
+    .map(d => {
+      let score = 70;
+      const reasons: string[] = [];
+      if (studentPrefs.preferredDishIds?.includes(d.dishId)) {
+        score += 18;
+        reasons.push("matches your favourite dish list");
+      }
+      if (d.averageRating && d.averageRating >= 4) {
+        score += 10;
+        reasons.push(`highly rated (${d.averageRating.toFixed(1)}/5)`);
+      }
+      if (studentPrefs.healthyPreference && d.dietaryTags?.some(t => t === "Healthy" || t === "High Protein" || t === "Low Oil")) {
+        score += 8;
+        reasons.push("fits your healthy meal preference");
+      }
+      if (reasons.length === 0) reasons.push("balanced dish in today's published menu");
+      return { ...d, score: Math.min(99, score), reason: reasons.join(" & ") };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3);
 
   const todayLabel = new Date().toLocaleDateString("en-IN", {
     weekday: "long",
@@ -101,13 +149,13 @@ export function StudentHomePage() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2.5 max-w-2xl">
             <div className="inline-flex items-center gap-2 text-xs font-semibold px-3 py-1 rounded-full bg-white/15 text-[#D8EFE0]">
-              <Shield size={13} /> Anonymous Student Portal · JK Lakshmipat University
+              <Shield size={13} /> {user ? `${user.name} · ${user.hostel || "Student Portal"}` : "Student Portal · JK Lakshmipat University"}
             </div>
             <h1 className="font-['Manrope'] font-extrabold text-3xl sm:text-4xl tracking-tight">
-              Welcome to Today’s Campus Mess
+              {user ? `Welcome back, ${user.name.split(" ")[0]}` : "Welcome to Today’s Campus Mess"}
             </h1>
             <p className="text-sm sm:text-base text-[#D7ECE0]">
-              {todayLabel} · View today’s published meals, rate individual dishes, and share anonymous feedback in seconds.
+              {todayLabel} · Next up: <b className="text-white">{MEAL_LABELS[nextMealType]}</b> ({MEAL_TIMINGS[nextMealType]})
             </p>
           </div>
 
@@ -250,7 +298,7 @@ export function StudentHomePage() {
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-3">
                       <span className="text-xs font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#EAF2E9] text-[#245B45]">
-                        {meal.mealType === "snacks" ? "Evening Snacks" : meal.mealType}
+                        {MEAL_LABELS[meal.mealType] || meal.mealType}
                       </span>
                       <span className="text-[11px] text-[#5F6F66]">{meal.timing || "Scheduled"}</span>
                     </div>
@@ -280,6 +328,66 @@ export function StudentHomePage() {
           </StaggerContainer>
         )}
       </section>
+
+      {/* Smart Recommendations (AI Simulation — Demo Mode) & Announcements */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <section className="lg:col-span-7 bg-white border border-[#E2EAE3] rounded-2xl p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#EAF3EC] text-[#16865A]">
+                <Sparkles size={12} /> AI Simulation — Demo Mode
+              </span>
+              <h2 className="font-['Manrope'] font-bold text-xl text-[#123B2A] mt-1.5">Recommended For You Today</h2>
+            </div>
+            <Link to="/student/preferences" className="text-xs font-semibold text-[#16865A] hover:underline">
+              Update Preferences →
+            </Link>
+          </div>
+
+          {smartPicks.length === 0 ? (
+            <p className="text-xs text-[#5F6F66]">Recommendations will appear once today’s menu is loaded.</p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {smartPicks.map(pick => (
+                <div key={pick.dishId} className="rounded-xl bg-[#F7F8F3] border border-[#E2EAE3] p-3.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase text-[#16865A]">{MEAL_LABELS[pick.mealType]}</span>
+                    <span className="text-[11px] font-extrabold text-[#123B2A] bg-[#B8E6C8]/50 px-2 py-0.5 rounded-full">
+                      {pick.score}% match
+                    </span>
+                  </div>
+                  <p className="font-bold text-sm text-[#123B2A]">{pick.dishName}</p>
+                  <p className="text-[11px] text-[#5F6F66] leading-snug capitalize">{pick.reason}.</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="lg:col-span-5 bg-white border border-[#E2EAE3] rounded-2xl p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-['Manrope'] font-bold text-lg text-[#123B2A] flex items-center gap-2">
+              <Megaphone size={17} className="text-[#16865A]" /> Mess Announcements & Timings
+            </h2>
+          </div>
+          {announcements.slice(0, 2).map(a => (
+            <div key={a.id} className="rounded-xl bg-[#F7F8F3] border border-[#E2EAE3] p-3 space-y-1">
+              <p className="text-xs font-bold text-[#123B2A]">{a.title}</p>
+              <p className="text-[11px] text-[#5F6F66]">{a.content}</p>
+            </div>
+          ))}
+          <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] text-[#4D5D54]">
+            {(["breakfast", "lunch", "snacks", "dinner"] as MealType[]).map(m => (
+              <div key={m} className="flex items-center gap-1.5 bg-white border border-[#E2EAE3] rounded-lg px-2.5 py-1.5">
+                <Clock size={11} className="text-[#16865A] shrink-0" />
+                <span className="truncate">
+                  <b>{MEAL_LABELS[m]}:</b> {MEAL_TIMINGS[m]}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
 
       {/* Food & Nutrition Insights */}
       <section className="space-y-4">

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Outlet, Link, useLocation } from "react-router-dom";
-import { Leaf, Menu, X, ShieldCheck, ArrowRight } from "lucide-react";
+import { Menu, X, ShieldCheck, ArrowRight } from "lucide-react";
+import { NourishNetLogo } from "../components/shared/NourishNetLogo";
 
 export function PublicLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -28,13 +29,8 @@ export function PublicLayout() {
         }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
-          <Link to="/" className="inline-flex items-center gap-2.5 font-['Manrope'] font-extrabold text-xl tracking-tight text-[#173D30]">
-            <span className="w-9 h-9 rounded-xl bg-[#245B45] text-white grid place-items-center shadow-sm">
-              <Leaf size={19} />
-            </span>
-            <span>
-              Nourish<span className="text-[#245B45]">Net</span>
-            </span>
+          <Link to="/">
+            <NourishNetLogo variant="horizontal" theme="light" />
           </Link>
 
           <nav className="hidden md:flex items-center gap-7" aria-label="Primary Navigation">
@@ -118,11 +114,8 @@ export function PublicLayout() {
       <footer className="bg-[#173D30] text-[#E3EFE6] border-t border-[#245B45]/40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 grid grid-cols-1 md:grid-cols-4 gap-8">
           <div className="md:col-span-2">
-            <div className="inline-flex items-center gap-2.5 font-['Manrope'] font-extrabold text-xl tracking-tight text-white mb-3">
-              <span className="w-8 h-8 rounded-lg bg-[#245B45] text-white grid place-items-center">
-                <Leaf size={17} />
-              </span>
-              <span>NourishNet</span>
+            <div className="mb-3">
+              <NourishNetLogo variant="horizontal" theme="dark" />
             </div>
             <p className="text-sm text-[#BFD5C6] max-w-md leading-relaxed">
               Better Food. Smarter Decisions. Less Waste. An AI-powered college mess management and menu recommendation

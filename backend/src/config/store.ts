@@ -2,7 +2,8 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { env } from "./env";
-import { MealType, WasteUnit } from "../types/domain.types";
+import { MealType, UserRole, WasteUnit } from "../types/domain.types";
+import { COMMON_DAILY_ITEMS, MEAL_TIMINGS, SEED_DISHES, WEEKLY_MENU_SCHEDULE } from "../data/weeklyMessMenu";
 
 export interface Mess {
   id: string;
@@ -19,10 +20,11 @@ export interface Mess {
     snacks: string;
     dinner: string;
   };
+  commonDailyItems?: Record<MealType, string[]>;
   createdAt: string;
 }
 
-export interface AdminUser {
+export interface User {
   id: string;
   messId: string;
   name: string;
@@ -34,12 +36,27 @@ export interface AdminUser {
   passwordHash: string;
   salt: string;
   passwordIterations?: number;
-  role: "mess_admin";
+  role: UserRole;
   isActive: boolean;
   createdAt: string;
 }
-export type User = AdminUser;
-export interface StudentPreference { userId: string; messId: string; isVegetarian: boolean; isVegan: boolean; isJain: boolean; lessSpicy: boolean; lessOily: boolean; preferredDishIds: string[]; dislikedDishIds: string[]; favoriteIngredients: string[]; dislikedIngredients: string[]; updatedAt: string; }
+export type AdminUser = User;
+
+export interface StudentPreference {
+  userId: string;
+  messId: string;
+  isVegetarian: boolean;
+  isVegan: boolean;
+  isJain: boolean;
+  lessSpicy: boolean;
+  lessOily: boolean;
+  healthyPreference?: boolean;
+  preferredDishIds: string[];
+  dislikedDishIds: string[];
+  favoriteIngredients: string[];
+  dislikedIngredients: string[];
+  updatedAt: string;
+}
 
 export interface Dish {
   id: string;
@@ -51,6 +68,7 @@ export interface Dish {
   isVegetarian: boolean;
   calories?: number;
   dietaryTags?: string[];
+  ingredients?: string[];
   createdAt: string;
 }
 
@@ -124,7 +142,7 @@ export interface WastageRecord {
   consumedQuantity: number;
   remainingQuantity: number;
   discardedQuantity: number;
-  wastedQuantity: number; // kept in sync with discardedQuantity for compatibility
+  wastedQuantity: number;
   wastePercentage: number;
   unit: WasteUnit;
   wastageReason?: string;
@@ -213,7 +231,7 @@ export interface Announcement {
 export interface SystemNotification {
   id: string;
   messId: string;
-  targetRole?: "mess_admin" | "all";
+  targetRole?: "mess_admin" | "super_admin" | "all";
   title: string;
   message: string;
   type: "info" | "warning" | "alert" | "success";
@@ -223,7 +241,7 @@ export interface SystemNotification {
 
 export interface DatabaseState {
   messes: Mess[];
-  users: AdminUser[];
+  users: User[];
   dishes: Dish[];
   inventory: InventoryItem[];
   meals: Meal[];
@@ -260,348 +278,137 @@ export function createPasswordHash(password: string): { hash: string; salt: stri
   return { hash, salt, iterations };
 }
 
-function getMondayOfCurrentWeek(): Date {
-  const now = new Date();
-  const day = now.getDay(); // 0=Sun, 1=Mon..6=Sat
-  const diffToMon = day === 0 ? -6 : 1 - day;
-  const monday = new Date(now);
-  monday.setHours(12, 0, 0, 0);
-  monday.setDate(now.getDate() + diffToMon);
-  return monday;
-}
-
-function formatDateOffset(base: Date, offsetDays: number): string {
-  const d = new Date(base);
-  d.setDate(base.getDate() + offsetDays);
-  return d.toISOString().split("T")[0];
-}
-
 function getDefaultDishes(): Dish[] {
   const now = new Date().toISOString();
-  return [
-    {
-      id: "dish-01",
-      name: "Dal Tadka",
-      category: "main",
-      mealCategories: ["lunch", "dinner"],
-      description: "Yellow lentils tempered with roasted cumin, garlic and clarified butter.",
-      imageUrl: "https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=600&q=80",
-      isVegetarian: true,
-      calories: 180,
-      dietaryTags: ["High Protein", "Gluten Free"],
-      createdAt: now
-    },
-    {
-      id: "dish-02",
-      name: "Steamed Basmati Rice",
-      category: "rice",
-      mealCategories: ["lunch", "dinner"],
-      description: "Fluffy aromatic long-grain basmati rice steamed fresh for service.",
-      imageUrl: "https://images.unsplash.com/photo-1516684732162-798a0062be99?auto=format&fit=crop&w=600&q=80",
-      isVegetarian: true,
-      calories: 210,
-      dietaryTags: ["Vegan", "Gluten Free"],
-      createdAt: now
-    },
-    {
-      id: "dish-03",
-      name: "Paneer Butter Masala",
-      category: "main",
-      mealCategories: ["lunch", "dinner"],
-      description: "Fresh cottage cheese cubes simmered in a velvety tomato-cashew gravy.",
-      imageUrl: "https://images.unsplash.com/photo-1631452180519-c014fe946bc7?auto=format&fit=crop&w=600&q=80",
-      isVegetarian: true,
-      calories: 340,
-      dietaryTags: ["Vegetarian", "High Protein"],
-      createdAt: now
-    },
-    {
-      id: "dish-04",
-      name: "Fresh Cucumber Mint Raita",
-      category: "side",
-      mealCategories: ["lunch", "dinner"],
-      description: "Chilled whipped curd folded with grated cucumber, roasted jeera and fresh mint.",
-      imageUrl: "https://images.unsplash.com/photo-1565557623262-b51c2513a641?auto=format&fit=crop&w=600&q=80",
-      isVegetarian: true,
-      calories: 90,
-      dietaryTags: ["Cooling", "Probiotic", "Hydrating"],
-      createdAt: now
-    },
-    {
-      id: "dish-05",
-      name: "Whole Wheat Tawa Roti",
-      category: "bread",
-      mealCategories: ["lunch", "dinner"],
-      description: "Soft hand-rolled whole wheat phulkas cooked on an iron griddle.",
-      imageUrl: "https://images.unsplash.com/photo-1626074353765-517a681e40be?auto=format&fit=crop&w=600&q=80",
-      isVegetarian: true,
-      calories: 120,
-      dietaryTags: ["High Fiber", "Whole Grain"],
-      createdAt: now
-    },
-    {
-      id: "dish-06",
-      name: "Aloo Gobi Matar",
-      category: "main",
-      mealCategories: ["lunch", "dinner"],
-      description: "Cauliflower florets, potatoes and green peas tossed with turmeric and ginger.",
-      imageUrl: "https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=600&q=80",
-      isVegetarian: true,
-      calories: 160,
-      dietaryTags: ["Vegan", "Seasonal"],
-      createdAt: now
-    },
-    {
-      id: "dish-07",
-      name: "Vegetable Dum Biryani",
-      category: "rice",
-      mealCategories: ["lunch", "dinner"],
-      description: "Fragrant saffron basmati rice layered with seasonal vegetables and whole spices.",
-      imageUrl: "https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=600&q=80",
-      isVegetarian: true,
-      calories: 290,
-      dietaryTags: ["Vegetarian", "Chef Special"],
-      createdAt: now
-    },
-    {
-      id: "dish-08",
-      name: "Poha with Peanuts & Curry Leaves",
-      category: "breakfast",
-      mealCategories: ["breakfast"],
-      description: "Light flattened rice tempered with mustard seeds, roasted peanuts, lemon and coriander.",
-      imageUrl: "https://images.unsplash.com/photo-1606491956689-2ea866880c84?auto=format&fit=crop&w=600&q=80",
-      isVegetarian: true,
-      calories: 220,
-      dietaryTags: ["Light Meal", "Vegan"],
-      createdAt: now
-    },
-    {
-      id: "dish-09",
-      name: "Idli & Sambar",
-      category: "breakfast",
-      mealCategories: ["breakfast"],
-      description: "Steamed fermented rice cakes served with drumstick sambar and coconut chutney.",
-      imageUrl: "https://images.unsplash.com/photo-1589301760014-d929f3979dbc?auto=format&fit=crop&w=600&q=80",
-      isVegetarian: true,
-      calories: 190,
-      dietaryTags: ["Fermented", "Low Oil"],
-      createdAt: now
-    },
-    {
-      id: "dish-10",
-      name: "Gulab Jamun",
-      category: "dessert",
-      mealCategories: ["dinner", "lunch"],
-      description: "Warm khoya dumplings delicately soaked in cardamom-rose sugar syrup.",
-      imageUrl: "https://images.unsplash.com/photo-1666190092159-3171cf0fbb12?auto=format&fit=crop&w=600&q=80",
-      isVegetarian: true,
-      calories: 175,
-      dietaryTags: ["Sweet Treat"],
-      createdAt: now
-    },
-    {
-      id: "dish-11",
-      name: "Aloo Paratha with Fresh Curd",
-      category: "breakfast",
-      mealCategories: ["breakfast"],
-      description: "Stuffed spiced potato whole-wheat flatbread served with chilled curd and pickle.",
-      imageUrl: "https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=600&q=80",
-      isVegetarian: true,
-      calories: 320,
-      dietaryTags: ["Hearty", "Vegetarian"],
-      createdAt: now
-    },
-    {
-      id: "dish-12",
-      name: "Rajma Masala",
-      category: "main",
-      mealCategories: ["lunch", "dinner"],
-      description: "Slow-simmered red kidney beans in spiced onion-tomato gravy.",
-      imageUrl: "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=600&q=80",
-      isVegetarian: true,
-      calories: 240,
-      dietaryTags: ["High Protein", "High Fiber"],
-      createdAt: now
-    },
-    {
-      id: "dish-13",
-      name: "Grilled Veg Sandwich & Mint Chutney",
-      category: "snacks",
-      mealCategories: ["snacks"],
-      description: "Toasted multigrain sandwich layered with cucumber, tomato, bell pepper and herb chutney.",
-      imageUrl: "https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=600&q=80",
-      isVegetarian: true,
-      calories: 195,
-      dietaryTags: ["Light Snack", "Low Oil"],
-      createdAt: now
-    },
-    {
-      id: "dish-14",
-      name: "Sprouts Chaat & Nimbu Pani",
-      category: "snacks",
-      mealCategories: ["snacks"],
-      description: "Steamed moong sprouts tossed with diced onion, tomato, lemon and fresh mint cooler.",
-      imageUrl: "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=600&q=80",
-      isVegetarian: true,
-      calories: 145,
-      dietaryTags: ["Hydrating", "High Protein", "Vegan"],
-      createdAt: now
-    },
-    {
-      id: "dish-15",
-      name: "Crispy Punjabi Samosa & Chai",
-      category: "snacks",
-      mealCategories: ["snacks"],
-      description: "Spiced potato-pea pastry served with tamarind chutney and hot ginger masala chai.",
-      imageUrl: "https://images.unsplash.com/photo-1601050690117-94f5f6fa8bd7?auto=format&fit=crop&w=600&q=80",
-      isVegetarian: true,
-      calories: 280,
-      dietaryTags: ["Evening Favorite"],
-      createdAt: now
-    },
-    {
-      id: "dish-16",
-      name: "Dal Makhani",
-      category: "main",
-      mealCategories: ["dinner", "lunch"],
-      description: "Creamy overnight-simmered black urad lentils finished with butter and fenugreek.",
-      imageUrl: "https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=600&q=80",
-      isVegetarian: true,
-      calories: 280,
-      dietaryTags: ["Rich Protein", "Comfort Food"],
-      createdAt: now
-    }
-  ];
+  return SEED_DISHES.map(d => ({
+    ...d,
+    createdAt: now
+  }));
 }
 
 function buildWeeklyMeals(messId: string, dishes: Dish[]): Meal[] {
-  const monday = getMondayOfCurrentWeek();
-  const findDish = (id: string) => dishes.find(d => d.id === id) || dishes[0];
-  const toMealDish = (id: string, qty: number): MealDishItem => {
-    const d = findDish(id);
-    return {
-      dishId: d.id,
-      dishName: d.name,
-      category: d.category,
-      plannedQuantity: qty,
-      description: d.description,
-      imageUrl: d.imageUrl,
-      dietaryTags: d.dietaryTags,
-      isVegetarian: d.isVegetarian
-    };
-  };
-
-  const dayPlans: Array<{
-    breakfast: [string, number][];
-    lunch: [string, number][];
-    snacks: [string, number][];
-    dinner: [string, number][];
-  }> = [
-    // Mon
-    {
-      breakfast: [["dish-08", 420], ["dish-09", 360]],
-      lunch: [["dish-01", 440], ["dish-03", 410], ["dish-02", 450], ["dish-04", 350], ["dish-05", 880]],
-      snacks: [["dish-13", 320], ["dish-14", 260]],
-      dinner: [["dish-06", 390], ["dish-01", 400], ["dish-05", 820], ["dish-10", 380]]
-    },
-    // Tue
-    {
-      breakfast: [["dish-11", 400], ["dish-08", 320]],
-      lunch: [["dish-12", 430], ["dish-02", 460], ["dish-04", 340], ["dish-05", 860]],
-      snacks: [["dish-14", 300], ["dish-15", 340]],
-      dinner: [["dish-16", 420], ["dish-02", 400], ["dish-05", 850]]
-    },
-    // Wed
-    {
-      breakfast: [["dish-09", 410], ["dish-08", 350]],
-      lunch: [["dish-03", 430], ["dish-01", 420], ["dish-02", 450], ["dish-05", 870], ["dish-04", 360]],
-      snacks: [["dish-13", 340], ["dish-14", 290]],
-      dinner: [["dish-06", 400], ["dish-12", 380], ["dish-05", 820], ["dish-10", 360]]
-    },
-    // Thu
-    {
-      breakfast: [["dish-08", 430], ["dish-11", 370]],
-      lunch: [["dish-01", 430], ["dish-06", 390], ["dish-02", 440], ["dish-05", 860], ["dish-04", 350]],
-      snacks: [["dish-15", 360], ["dish-14", 280]],
-      dinner: [["dish-07", 410], ["dish-04", 360], ["dish-01", 390]]
-    },
-    // Fri
-    {
-      breakfast: [["dish-09", 400], ["dish-11", 360]],
-      lunch: [["dish-12", 440], ["dish-02", 470], ["dish-04", 360], ["dish-05", 840]],
-      snacks: [["dish-13", 330], ["dish-14", 300]],
-      dinner: [["dish-03", 430], ["dish-01", 400], ["dish-05", 850], ["dish-10", 400]]
-    },
-    // Sat
-    {
-      breakfast: [["dish-11", 420], ["dish-08", 340]],
-      lunch: [["dish-07", 450], ["dish-04", 380], ["dish-01", 400]],
-      snacks: [["dish-15", 370], ["dish-13", 280]],
-      dinner: [["dish-16", 420], ["dish-06", 370], ["dish-05", 830]]
-    },
-    // Sun
-    {
-      breakfast: [["dish-09", 420], ["dish-08", 350]],
-      lunch: [["dish-03", 460], ["dish-07", 450], ["dish-04", 380], ["dish-05", 860], ["dish-10", 430]],
-      snacks: [["dish-14", 320], ["dish-13", 300]],
-      dinner: [["dish-01", 400], ["dish-06", 370], ["dish-02", 410], ["dish-05", 800]]
-    }
-  ];
-
-  const timings: Record<MealType, string> = {
-    breakfast: "7:30 AM – 9:30 AM",
-    lunch: "12:30 PM – 2:30 PM",
-    snacks: "4:45 PM – 5:45 PM",
-    dinner: "7:30 PM – 9:30 PM"
-  };
-
+  const dishMap = new Map(dishes.map(d => [d.id, d]));
   const now = new Date().toISOString();
   const meals: Meal[] = [];
 
-  dayPlans.forEach((plan, offset) => {
-    const serviceDate = formatDateOffset(monday, offset);
+  for (const day of WEEKLY_MENU_SCHEDULE) {
     (["breakfast", "lunch", "snacks", "dinner"] as MealType[]).forEach(mealType => {
+      const dishIds = day.meals[mealType] || [];
+      const mealDishes: MealDishItem[] = dishIds
+        .map(id => dishMap.get(id))
+        .filter((d): d is Dish => Boolean(d))
+        .map(d => ({
+          dishId: d.id,
+          dishName: d.name,
+          plannedQuantity: mealType === "snacks" ? 320 : 420,
+          category: d.category,
+          description: d.description,
+          imageUrl: d.imageUrl,
+          dietaryTags: d.dietaryTags,
+          isVegetarian: d.isVegetarian
+        }));
+
       meals.push({
-        id: `meal-${serviceDate}-${mealType}`,
+        id: `meal-${day.date}-${mealType}`,
         messId,
-        serviceDate,
+        serviceDate: day.date,
         mealType,
         status: "published",
-        timing: timings[mealType],
-        dishes: plan[mealType].map(([id, qty]) => toMealDish(id, qty)),
+        timing: MEAL_TIMINGS[mealType],
+        dishes: mealDishes,
         publishedAt: now,
         createdAt: now
       });
     });
-  });
+  }
 
   return meals;
+}
+
+function createDemoUsers(messId: string, now: string): User[] {
+  const adminCreds = createPasswordHash("Admin@123456");
+  const studentCreds = createPasswordHash("Student@123");
+  const superCreds = createPasswordHash("SuperAdmin@123");
+
+  return [
+    {
+      id: "usr-admin-01",
+      messId,
+      name: "Chef Rajesh Kumar",
+      email: "admin@nourishnet.edu",
+      passwordHash: adminCreds.hash,
+      salt: adminCreds.salt,
+      passwordIterations: adminCreds.iterations,
+      role: "mess_admin",
+      isActive: true,
+      createdAt: now
+    },
+    {
+      id: "usr-student-01",
+      messId,
+      name: "Aarav Sharma",
+      email: "student@nourishnet.edu",
+      studentId: "2024BTECH042",
+      course: "B.Tech CSE",
+      section: "A",
+      hostel: "Hostel Aravali",
+      passwordHash: studentCreds.hash,
+      salt: studentCreds.salt,
+      passwordIterations: studentCreds.iterations,
+      role: "student",
+      isActive: true,
+      createdAt: now
+    },
+    {
+      id: "usr-student-02",
+      messId,
+      name: "Ananya Verma",
+      email: "ananya@nourishnet.edu",
+      studentId: "2024BTECH089",
+      course: "B.Tech ECE",
+      section: "B",
+      hostel: "Hostel Vindhya",
+      passwordHash: studentCreds.hash,
+      salt: studentCreds.salt,
+      passwordIterations: studentCreds.iterations,
+      role: "student",
+      isActive: true,
+      createdAt: now
+    },
+    {
+      id: "usr-student-03",
+      messId,
+      name: "Rohan Mehta",
+      email: "rohan@nourishnet.edu",
+      studentId: "2025MBA014",
+      course: "MBA",
+      section: "A",
+      hostel: "Hostel Nilgiri",
+      passwordHash: studentCreds.hash,
+      salt: studentCreds.salt,
+      passwordIterations: studentCreds.iterations,
+      role: "student",
+      isActive: true,
+      createdAt: now
+    },
+    {
+      id: "usr-super-01",
+      messId,
+      name: "Dr. Meera Nair",
+      email: "superadmin@nourishnet.edu",
+      passwordHash: superCreds.hash,
+      salt: superCreds.salt,
+      passwordIterations: superCreds.iterations,
+      role: "super_admin",
+      isActive: true,
+      createdAt: now
+    }
+  ];
 }
 
 function getInitialState(): DatabaseState {
   const demoMessId = "mess-jklu-01";
   const now = new Date().toISOString();
-  const today = now.split("T")[0];
-  const yesterday = new Date(Date.now() - 86400000).toISOString().split("T")[0];
-  const twoDaysAgo = new Date(Date.now() - 2 * 86400000).toISOString().split("T")[0];
-
-  const users: AdminUser[] = [];
-  if (env.ADMIN_PASSWORD && env.ADMIN_PASSWORD.trim().length >= 12) {
-    const { hash, salt, iterations } = createPasswordHash(env.ADMIN_PASSWORD.trim());
-    users.push({
-      id: "usr-admin-01",
-      messId: demoMessId,
-      name: env.ADMIN_NAME || "Chef Rajesh Kumar",
-      email: (env.ADMIN_EMAIL || "admin@jklu.edu.in").toLowerCase(),
-      passwordHash: hash,
-      salt,
-      passwordIterations: iterations,
-      role: "mess_admin",
-      isActive: true,
-      createdAt: now
-    });
-  }
-
   const dishes = getDefaultDishes();
   const meals = buildWeeklyMeals(demoMessId, dishes);
 
@@ -616,182 +423,229 @@ function getInitialState(): DatabaseState {
         timezone: "Asia/Kolkata",
         weatherLat: env.MESS_LATITUDE,
         weatherLon: env.MESS_LONGITUDE,
-        mealTimings: {
-          breakfast: "7:30 AM – 9:30 AM",
-          lunch: "12:30 PM – 2:30 PM",
-          snacks: "4:45 PM – 5:45 PM",
-          dinner: "7:30 PM – 9:30 PM"
-        },
+        mealTimings: { ...MEAL_TIMINGS },
+        commonDailyItems: { ...COMMON_DAILY_ITEMS },
         createdAt: now
       }
     ],
-    users,
+    users: createDemoUsers(demoMessId, now),
     dishes,
     inventory: [
-      { id: "inv-01", messId: demoMessId, name: "Basmati Rice", category: "Grains", quantity: 380, unit: "kg", reorderLevel: 100, updatedAt: now },
-      { id: "inv-02", messId: demoMessId, name: "Toor Dal (Lentils)", category: "Pulses", quantity: 190, unit: "kg", reorderLevel: 50, updatedAt: now },
-      { id: "inv-03", messId: demoMessId, name: "Fresh Paneer", category: "Dairy", quantity: 32, unit: "kg", reorderLevel: 40, updatedAt: now },
-      { id: "inv-04", messId: demoMessId, name: "Cooking Oil", category: "Oils", quantity: 85, unit: "L", reorderLevel: 30, updatedAt: now },
-      { id: "inv-05", messId: demoMessId, name: "Fresh Curd / Milk", category: "Dairy", quantity: 95, unit: "L", reorderLevel: 40, updatedAt: now },
-      { id: "inv-06", messId: demoMessId, name: "Onions & Potatoes", category: "Vegetables", quantity: 450, unit: "kg", reorderLevel: 120, updatedAt: now },
-      { id: "inv-07", messId: demoMessId, name: "Spices & Condiments", category: "Spices", quantity: 28, unit: "kg", reorderLevel: 10, updatedAt: now },
-      { id: "inv-08", messId: demoMessId, name: "Wheat Flour (Atta)", category: "Grains", quantity: 510, unit: "kg", reorderLevel: 150, updatedAt: now }
+      { id: "inv-01", messId: demoMessId, name: "Basmati Rice", category: "Grains", quantity: 380, unit: "kg", reorderLevel: 100, updatedAt: now, isDemo: true },
+      { id: "inv-02", messId: demoMessId, name: "Toor Dal", category: "Pulses", quantity: 185, unit: "kg", reorderLevel: 50, updatedAt: now, isDemo: true },
+      { id: "inv-03", messId: demoMessId, name: "Fresh Paneer", category: "Dairy", quantity: 24, unit: "kg", reorderLevel: 40, updatedAt: now, isDemo: true },
+      { id: "inv-04", messId: demoMessId, name: "Wheat Flour", category: "Grains", quantity: 460, unit: "kg", reorderLevel: 150, updatedAt: now, isDemo: true },
+      { id: "inv-05", messId: demoMessId, name: "Cooking Oil", category: "Oils", quantity: 78, unit: "L", reorderLevel: 30, updatedAt: now, isDemo: true },
+      { id: "inv-06", messId: demoMessId, name: "Milk", category: "Dairy", quantity: 110, unit: "L", reorderLevel: 45, updatedAt: now, isDemo: true },
+      { id: "inv-07", messId: demoMessId, name: "Potato", category: "Vegetables", quantity: 240, unit: "kg", reorderLevel: 80, updatedAt: now, isDemo: true },
+      { id: "inv-08", messId: demoMessId, name: "Onion", category: "Vegetables", quantity: 210, unit: "kg", reorderLevel: 75, updatedAt: now, isDemo: true },
+      { id: "inv-09", messId: demoMessId, name: "Tomato", category: "Vegetables", quantity: 140, unit: "kg", reorderLevel: 60, updatedAt: now, isDemo: true },
+      { id: "inv-10", messId: demoMessId, name: "Besan (Gram Flour)", category: "Pulses", quantity: 68, unit: "kg", reorderLevel: 30, updatedAt: now, isDemo: true },
+      { id: "inv-11", messId: demoMessId, name: "Kabuli Chana", category: "Pulses", quantity: 55, unit: "kg", reorderLevel: 25, updatedAt: now, isDemo: true },
+      { id: "inv-12", messId: demoMessId, name: "Semolina (Suji)", category: "Grains", quantity: 48, unit: "kg", reorderLevel: 20, updatedAt: now, isDemo: true },
+      { id: "inv-13", messId: demoMessId, name: "Tamarind", category: "Spices", quantity: 6, unit: "kg", reorderLevel: 12, updatedAt: now, isDemo: true },
+      { id: "inv-14", messId: demoMessId, name: "Eggs", category: "Protein", quantity: 360, unit: "pcs", reorderLevel: 120, updatedAt: now, isDemo: true },
+      { id: "inv-15", messId: demoMessId, name: "Chicken", category: "Protein", quantity: 35, unit: "kg", reorderLevel: 15, updatedAt: now, isDemo: true },
+      { id: "inv-16", messId: demoMessId, name: "Cashew", category: "Dry Fruits", quantity: 0, unit: "kg", reorderLevel: 8, updatedAt: now, isDemo: true }
     ],
     meals,
-    preferences: [],
+    preferences: [
+      {
+        userId: "usr-student-01",
+        messId: demoMessId,
+        isVegetarian: true,
+        isVegan: false,
+        isJain: false,
+        lessSpicy: true,
+        lessOily: true,
+        healthyPreference: true,
+        preferredDishIds: ["dish-poha", "dish-paneer-toofani", "dish-idli", "dish-daal-palak"],
+        dislikedDishIds: [],
+        favoriteIngredients: ["Paneer", "Spinach", "Lentils"],
+        dislikedIngredients: [],
+        updatedAt: now
+      }
+    ],
     feedback: [
       {
         id: "fb-demo-01",
-        mealId: `meal-${today}-lunch`,
-        serviceDate: today,
+        userId: "usr-student-01",
+        userName: "Aarav Sharma",
+        mealId: "meal-2026-11-30-lunch",
+        serviceDate: "2026-11-30",
         mealType: "lunch",
         messId: demoMessId,
-        dishId: "dish-03",
-        dishName: "Paneer Butter Masala",
+        dishId: "dish-malai-kofta",
+        dishName: "Malai Kofta",
         feedbackScope: "dish",
         rating: 5,
-        quickTags: ["Taste was good"],
-        comments: "Rich gravy and soft paneer, very well balanced.",
+        quickTags: ["Excellent food", "Good taste"],
+        comments: "Creamy gravy and soft koftas. Best lunch dish this week!",
         isDemo: true,
-        createdAt: now
+        createdAt: "2026-11-30T08:45:00.000Z"
       },
       {
         id: "fb-demo-02",
-        mealId: `meal-${today}-lunch`,
-        serviceDate: today,
-        mealType: "lunch",
+        userId: "usr-student-02",
+        userName: "Ananya Verma",
+        mealId: "meal-2026-11-30-snacks",
+        serviceDate: "2026-11-30",
+        mealType: "snacks",
         messId: demoMessId,
-        dishId: "dish-01",
-        dishName: "Dal Tadka",
+        dishId: "dish-sweet-corn",
+        dishName: "Sweet Corn",
         feedbackScope: "dish",
         rating: 4,
-        quickTags: ["Taste was good"],
-        comments: "Warm and comforting, paired well with steamed rice.",
+        quickTags: ["Good taste"],
+        comments: "Light and fresh evening snack, loved the lime seasoning.",
         isDemo: true,
-        createdAt: now
+        createdAt: "2026-11-30T12:30:00.000Z"
       },
       {
         id: "fb-demo-03",
-        mealId: `meal-${yesterday}-dinner`,
-        serviceDate: yesterday,
-        mealType: "dinner",
+        userId: "usr-student-01",
+        userName: "Aarav Sharma",
+        mealId: "meal-2026-12-01-breakfast",
+        serviceDate: "2026-12-01",
+        mealType: "breakfast",
         messId: demoMessId,
-        dishId: "dish-06",
-        dishName: "Aloo Gobi Matar",
+        dishId: "dish-poha",
+        dishName: "Poha",
         feedbackScope: "dish",
-        rating: 2,
-        quickTags: ["Too oily", "Quality needs improvement"],
-        comments: "Felt a bit heavy on oil; lighter dry roast would be better.",
+        rating: 5,
+        quickTags: ["Good taste", "Excellent food"],
+        comments: "Hot, fluffy poha with roasted peanuts.",
         isDemo: true,
-        createdAt: new Date(Date.now() - 86400000).toISOString()
+        createdAt: "2026-12-01T03:30:00.000Z"
       },
       {
         id: "fb-demo-04",
-        mealId: `meal-${yesterday}-snacks`,
-        serviceDate: yesterday,
-        mealType: "snacks",
+        userId: "usr-student-03",
+        userName: "Rohan Mehta",
+        mealId: "meal-2026-12-01-dinner",
+        serviceDate: "2026-12-01",
+        mealType: "dinner",
         messId: demoMessId,
-        dishId: "dish-15",
-        dishName: "Crispy Punjabi Samosa & Chai",
+        dishId: "dish-dum-aloo",
+        dishName: "Dum Aloo",
         feedbackScope: "dish",
         rating: 2,
-        quickTags: ["Too oily", "Food was not fresh"],
-        comments: "Snacks felt overly oily in warm afternoon weather. Fresh sprouts or sandwiches would be nicer.",
+        quickTags: ["Too oily", "Too spicy"],
+        comments: "Gravy had excess oil and was spicier than usual.",
         isDemo: true,
-        createdAt: new Date(Date.now() - 86400000).toISOString()
+        createdAt: "2026-12-01T15:10:00.000Z"
       },
       {
         id: "fb-demo-05",
-        mealId: `meal-${twoDaysAgo}-breakfast`,
-        serviceDate: twoDaysAgo,
-        mealType: "breakfast",
+        userId: "usr-student-02",
+        userName: "Ananya Verma",
+        mealId: "meal-2026-12-02-lunch",
+        serviceDate: "2026-12-02",
+        mealType: "lunch",
         messId: demoMessId,
-        dishId: "dish-09",
-        dishName: "Idli & Sambar",
+        dishId: "dish-pindi-chole",
+        dishName: "Pindi Chole",
         feedbackScope: "dish",
         rating: 5,
-        quickTags: ["Taste was good"],
-        comments: "Fresh, light and steaming hot sambar!",
+        quickTags: ["Excellent food", "Good taste"],
+        comments: "Authentic Pindi Chole paired great with Puri and Rice Kheer.",
         isDemo: true,
-        createdAt: new Date(Date.now() - 2 * 86400000).toISOString()
+        createdAt: "2026-12-02T08:15:00.000Z"
+      },
+      {
+        id: "fb-demo-06",
+        userId: "usr-student-01",
+        userName: "Aarav Sharma",
+        mealId: "meal-2026-12-02-breakfast",
+        serviceDate: "2026-12-02",
+        mealType: "breakfast",
+        messId: demoMessId,
+        dishId: "dish-daal-pakwaan",
+        dishName: "Daal Pakwaan",
+        feedbackScope: "dish",
+        rating: 3,
+        quickTags: ["Too oily", "Less quantity"],
+        comments: "Tasty dal, but pakwaan was slightly oily and ran out early.",
+        isDemo: true,
+        createdAt: "2026-12-02T03:45:00.000Z"
       }
     ],
     wastage: [
       {
         id: "wst-demo-01",
         messId: demoMessId,
-        mealId: `meal-${today}-breakfast`,
-        serviceDate: today,
-        mealType: "breakfast",
-        dishName: "Poha with Peanuts & Curry Leaves",
-        preparedQuantity: 45,
-        consumedQuantity: 41.5,
-        remainingQuantity: 3.5,
-        discardedQuantity: 2.5,
-        wastedQuantity: 2.5,
-        wastePercentage: Number(((2.5 / 45) * 100).toFixed(1)),
+        mealId: "meal-2026-11-30-lunch",
+        serviceDate: "2026-11-30",
+        mealType: "lunch",
+        dishName: "Rice",
+        preparedQuantity: 58,
+        consumedQuantity: 51,
+        remainingQuantity: 7,
+        discardedQuantity: 5.5,
+        wastedQuantity: 5.5,
+        wastePercentage: 9.5,
         unit: "kg",
-        wastageReason: "Slightly higher preparation than morning turnout",
-        disposalMethod: "discarded",
+        wastageReason: "Students preferred rotis with Malai Kofta over extra rice",
+        disposalMethod: "composted",
         isDemo: true,
-        recordedAt: now
+        recordedAt: "2026-11-30T09:15:00.000Z"
       },
       {
         id: "wst-demo-02",
         messId: demoMessId,
-        mealId: `meal-${yesterday}-lunch`,
-        serviceDate: yesterday,
-        mealType: "lunch",
-        dishName: "Steamed Basmati Rice",
-        preparedQuantity: 60,
-        consumedQuantity: 54,
-        remainingQuantity: 6,
-        discardedQuantity: 4,
-        wastedQuantity: 4,
-        wastePercentage: Number(((4 / 60) * 100).toFixed(1)),
+        mealId: "meal-2026-12-01-snacks",
+        serviceDate: "2026-12-01",
+        mealType: "snacks",
+        dishName: "Aloo Pyaz Sandwich",
+        preparedQuantity: 36,
+        consumedQuantity: 32,
+        remainingQuantity: 4,
+        discardedQuantity: 3,
+        wastedQuantity: 3,
+        wastePercentage: 8.3,
         unit: "kg",
-        wastageReason: "Students opted for rotis and raita over extra rice",
-        disposalMethod: "reused",
+        wastageReason: "Afternoon lab schedule reduced High Tea turnout",
+        disposalMethod: "donated",
         isDemo: true,
-        recordedAt: new Date(Date.now() - 86400000).toISOString()
+        recordedAt: "2026-12-01T13:00:00.000Z"
       },
       {
         id: "wst-demo-03",
         messId: demoMessId,
-        mealId: `meal-${yesterday}-dinner`,
-        serviceDate: yesterday,
+        mealId: "meal-2026-12-01-dinner",
+        serviceDate: "2026-12-01",
         mealType: "dinner",
-        dishName: "Aloo Gobi Matar",
-        preparedQuantity: 42,
-        consumedQuantity: 29,
-        remainingQuantity: 13,
-        discardedQuantity: 11,
-        wastedQuantity: 11,
-        wastePercentage: Number(((11 / 42) * 100).toFixed(1)),
+        dishName: "Dum Aloo",
+        preparedQuantity: 45,
+        consumedQuantity: 33,
+        remainingQuantity: 12,
+        discardedQuantity: 10.5,
+        wastedQuantity: 10.5,
+        wastePercentage: 23.3,
         unit: "kg",
-        wastageReason: "Lower student preference due to excess oil",
+        wastageReason: "Lower consumption due to excess oil and spice",
         disposalMethod: "discarded",
         isDemo: true,
-        recordedAt: new Date(Date.now() - 86400000).toISOString()
+        recordedAt: "2026-12-01T16:40:00.000Z"
       },
       {
         id: "wst-demo-04",
         messId: demoMessId,
-        mealId: `meal-${twoDaysAgo}-snacks`,
-        serviceDate: twoDaysAgo,
-        mealType: "snacks",
-        dishName: "Crispy Punjabi Samosa & Chai",
-        preparedQuantity: 38,
-        consumedQuantity: 27,
-        remainingQuantity: 11,
-        discardedQuantity: 9.5,
-        wastedQuantity: 9.5,
-        wastePercentage: Number(((9.5 / 38) * 100).toFixed(1)),
+        mealId: "meal-2026-12-02-breakfast",
+        serviceDate: "2026-12-02",
+        mealType: "breakfast",
+        dishName: "Daal Pakwaan",
+        preparedQuantity: 40,
+        consumedQuantity: 36.5,
+        remainingQuantity: 3.5,
+        discardedQuantity: 2.5,
+        wastedQuantity: 2.5,
+        wastePercentage: 6.3,
         unit: "kg",
-        wastageReason: "Over-prepared fried batch in warm weather",
-        disposalMethod: "discarded",
+        wastageReason: "Minor plate leftovers from morning rush",
+        disposalMethod: "composted",
         isDemo: true,
-        recordedAt: new Date(Date.now() - 2 * 86400000).toISOString()
+        recordedAt: "2026-12-02T04:15:00.000Z"
       }
     ],
     weatherSnapshots: [],
@@ -801,9 +655,17 @@ function getInitialState(): DatabaseState {
       {
         id: "ann-01",
         messId: demoMessId,
-        title: "Seasonal Hydration & Fresh Fruit Counter",
-        content: "Fresh cucumber mint raita and lemon coolers are scheduled alongside afternoon meals.",
+        title: "Weekly Menu Live: 30 Nov – 06 Dec 2026",
+        content: "The complete weekly mess schedule including Common Daily Items and non-veg dinner specials (Wed & Sun) is now published.",
         priority: "high",
+        createdAt: now
+      },
+      {
+        id: "ann-02",
+        messId: demoMessId,
+        title: "Zero-Waste Dining Initiative (Demo)",
+        content: "Please take smaller initial portions during dinner service and rate dishes in the Student Portal to help optimize daily prep.",
+        priority: "normal",
         createdAt: now
       }
     ],
@@ -813,8 +675,18 @@ function getInitialState(): DatabaseState {
         messId: demoMessId,
         targetRole: "mess_admin",
         title: "Low Stock Alert: Fresh Paneer",
-        message: "Fresh Paneer is at 32 kg, below reorder threshold of 40 kg.",
+        message: "Fresh Paneer is at 24 kg, below reorder threshold of 40 kg.",
         type: "warning",
+        read: false,
+        createdAt: now
+      },
+      {
+        id: "notif-02",
+        messId: demoMessId,
+        targetRole: "mess_admin",
+        title: "Out of Stock: Cashew",
+        message: "Cashew stock is 0 kg. Restock required before next rich gravy prep.",
+        type: "alert",
         read: false,
         createdAt: now
       }
@@ -838,105 +710,61 @@ class DatabaseStore {
     }
   }
 
-  private migrateLegacyState(parsed: any): DatabaseState {
+  private migrateOrUpgradeState(parsed: any): DatabaseState {
     const fresh = getInitialState();
-    const primaryMess = (parsed.messes || []).find((m: any) => m.id === "mess-jklu-01") || fresh.messes[0];
+    const primaryMess: Mess = {
+      ...fresh.messes[0],
+      ...(parsed.messes?.[0] || {}),
+      id: "mess-jklu-01",
+      mealTimings: { ...MEAL_TIMINGS },
+      commonDailyItems: { ...COMMON_DAILY_ITEMS }
+    };
 
-    // Remove all super_admin and student user accounts; keep only mess_admin accounts
-    const adminUsers: AdminUser[] = (parsed.users || [])
-      .filter((u: any) => u.role === "mess_admin")
-      .map((u: any) => ({
-        id: u.id,
-        messId: primaryMess.id,
-        name: u.name,
-        email: u.email,
-        passwordHash: u.passwordHash,
-        salt: u.salt,
-        passwordIterations: u.passwordIterations,
-        role: "mess_admin" as const,
-        isActive: u.isActive !== false,
-        createdAt: u.createdAt || new Date().toISOString()
-      }));
-
-    // Merge dishes with defaults so mealCategories & imageUrl exist
-    const existingDishes: Dish[] = (parsed.dishes || []).map((d: any) => {
-      const def = fresh.dishes.find(fd => fd.id === d.id || fd.name.toLowerCase() === String(d.name).toLowerCase());
-      return {
-        ...def,
-        ...d,
-        mealCategories: d.mealCategories || def?.mealCategories || ["lunch", "dinner"],
-        imageUrl: d.imageUrl || def?.imageUrl
-      };
-    });
-    for (const def of fresh.dishes) {
-      if (!existingDishes.some(d => d.id === def.id || d.name.toLowerCase() === def.name.toLowerCase())) {
-        existingDishes.push(def);
+    // Preserve existing users (including students, mess_admins, super_admins) and ensure demo accounts exist
+    const existingUsers: User[] = Array.isArray(parsed.users) ? parsed.users : [];
+    const mergedUsers: User[] = [...existingUsers];
+    for (const demoUser of fresh.users) {
+      if (!mergedUsers.some(u => u.email.toLowerCase() === demoUser.email.toLowerCase())) {
+        mergedUsers.push(demoUser);
       }
     }
 
-    // Ensure meals cover current week if existing meals don't include today
-    const today = new Date().toISOString().split("T")[0];
-    let meals: Meal[] = (parsed.meals || []).map((m: any) => ({
-      ...m,
-      messId: primaryMess.id
-    }));
-    if (!meals.some(m => m.serviceDate === today)) {
-      meals = [...fresh.meals, ...meals];
+    // Check if the exact 30 Nov - 06 Dec 2026 menu is already loaded
+    const existingMeals: Meal[] = Array.isArray(parsed.meals) ? parsed.meals : [];
+    const hasExactWeekMenu = existingMeals.some(m => m.id === "meal-2026-11-30-breakfast") && existingMeals.some(m => m.id === "meal-2026-12-06-dinner");
+
+    if (!hasExactWeekMenu) {
+      // Upgrade legacy generic dataset to exact MESS_MENU.pdf dataset while keeping user accounts
+      const upgraded: DatabaseState = {
+        ...fresh,
+        messes: [primaryMess],
+        users: mergedUsers,
+        weatherSnapshots: parsed.weatherSnapshots || [],
+        aiReports: parsed.aiReports || [],
+        recommendations: parsed.recommendations || []
+      };
+      this.saveState(upgraded);
+      return upgraded;
     }
 
-    // Strip any student PII from feedback records
-    const feedback: MealFeedback[] = (parsed.feedback || []).map((f: any) => ({
-      id: f.id,
-      anonymousKeyHash: f.anonymousKeyHash,
-      mealId: f.mealId,
-      serviceDate: f.serviceDate || today,
-      mealType: f.mealType,
-      messId: primaryMess.id,
-      dishId: f.dishId,
-      dishName: f.dishName,
-      feedbackScope: f.feedbackScope || (f.dishName ? "dish" : "overall"),
-      rating: f.rating,
-      quickTags: f.quickTags || [],
-      comments: f.comments || "",
-      isDemo: f.isDemo ?? (!f.anonymousKeyHash),
-      createdAt: f.createdAt
-    }));
-
-    const wastage: WastageRecord[] = (parsed.wastage || []).map((w: any) => {
-      const prepared = Number(w.preparedQuantity) || 0;
-      const consumed = Number(w.consumedQuantity) || 0;
-      const remaining = typeof w.remainingQuantity === "number" ? w.remainingQuantity : Math.max(0, prepared - consumed);
-      const discarded = typeof w.discardedQuantity === "number" ? w.discardedQuantity : (typeof w.wastedQuantity === "number" ? w.wastedQuantity : remaining);
-      return {
-        ...w,
-        messId: primaryMess.id,
-        remainingQuantity: remaining,
-        discardedQuantity: discarded,
-        wastedQuantity: discarded,
-        wastePercentage: prepared > 0 ? Number(((discarded / prepared) * 100).toFixed(1)) : 0,
-        unit: w.unit || "kg",
-        disposalMethod: w.disposalMethod || "discarded"
-      };
-    });
-
-    const migrated: DatabaseState = {
-      messes: [primaryMess],
-      users: adminUsers,
-      dishes: existingDishes,
-      inventory: (parsed.inventory || fresh.inventory).map((i: any) => ({ ...i, messId: primaryMess.id })),
-      meals,
-      feedback: Array.isArray(parsed.feedback) ? feedback : fresh.feedback,
-      preferences: [],
-      wastage: Array.isArray(parsed.wastage) ? wastage : fresh.wastage,
+    const state: DatabaseState = {
+      messes: parsed.messes?.length ? parsed.messes.map((m: Mess, idx: number) => idx === 0 ? primaryMess : m) : [primaryMess],
+      users: mergedUsers,
+      dishes: parsed.dishes?.length ? parsed.dishes : fresh.dishes,
+      inventory: parsed.inventory?.length ? parsed.inventory : fresh.inventory,
+      meals: existingMeals,
+      feedback: Array.isArray(parsed.feedback) ? parsed.feedback : fresh.feedback,
+      preferences: Array.isArray(parsed.preferences) ? parsed.preferences : fresh.preferences,
+      wastage: Array.isArray(parsed.wastage) ? parsed.wastage : fresh.wastage,
       weatherSnapshots: parsed.weatherSnapshots || [],
       aiReports: parsed.aiReports || [],
       recommendations: parsed.recommendations || [],
-      announcements: parsed.announcements || fresh.announcements,
-      notifications: (parsed.notifications || fresh.notifications).filter((n: any) => n.targetRole !== "super_admin")
+      announcements: parsed.announcements?.length ? parsed.announcements : fresh.announcements,
+      notifications: parsed.notifications?.length ? parsed.notifications : fresh.notifications
     };
 
-    this.saveState(migrated);
-    return migrated;
+    this.saveState(state);
+    return state;
   }
 
   private loadState(): DatabaseState {
@@ -944,7 +772,7 @@ class DatabaseStore {
       if (fs.existsSync(DB_FILE)) {
         const raw = fs.readFileSync(DB_FILE, "utf8");
         const parsed = JSON.parse(raw);
-        return this.migrateLegacyState(parsed);
+        return this.migrateOrUpgradeState(parsed);
       }
     } catch (e) {
       console.warn("Failed to parse database store, initializing fresh state:", e);
@@ -956,12 +784,12 @@ class DatabaseStore {
 
   private syncAdminFromEnv() {
     if (env.ADMIN_PASSWORD && env.ADMIN_PASSWORD.trim().length >= 12) {
-      const targetEmail = (env.ADMIN_EMAIL || "admin@jklu.edu.in").toLowerCase();
+      const targetEmail = (env.ADMIN_EMAIL || "admin@nourishnet.edu").toLowerCase();
       const existing = this.state.users.find(u => u.email.toLowerCase() === targetEmail);
       const { hash, salt, iterations } = createPasswordHash(env.ADMIN_PASSWORD.trim());
       if (!existing) {
         this.state.users.push({
-          id: "usr-admin-01",
+          id: "usr-admin-env",
           messId: this.state.messes[0]?.id || "mess-jklu-01",
           name: env.ADMIN_NAME || "Chef Rajesh Kumar",
           email: targetEmail,
@@ -974,10 +802,6 @@ class DatabaseStore {
         });
         this.saveState(this.state);
       }
-    } else if (this.state.users.length === 0) {
-      console.warn(
-        "[NourishNet] No Mess Admin account found. Set ADMIN_EMAIL and ADMIN_PASSWORD in the project .env or run: npm run seed:admin --workspace backend"
-      );
     }
   }
 

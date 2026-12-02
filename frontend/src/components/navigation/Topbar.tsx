@@ -18,7 +18,10 @@ export function Topbar({ onOpenMobile }: { onOpenMobile?: () => void }) {
           </button>
         )}
         <div className="text-xs text-[#7B857D] truncate">
-          JK Lakshmipat University, Jaipur · <b className="text-[#173D30]">Mess Administration</b>
+          JK Lakshmipat University, Jaipur ·{" "}
+          <b className="text-[#173D30]">
+            {user?.role === "super_admin" ? "Platform Super Admin" : "Mess Administration"}
+          </b>
         </div>
       </div>
 

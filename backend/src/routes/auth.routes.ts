@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { login, logout, getCurrentUser } from "../controllers/auth.controller";
+import { login, logout, getCurrentUser, register } from "../controllers/auth.controller";
 import { authenticate } from "../middleware/authenticate";
 import { authRateLimiter } from "../middleware/rateLimiter";
 import { asyncHandler } from "../utils/asyncHandler";
@@ -8,6 +8,7 @@ const router = Router();
 
 // Primary admin authentication routes
 router.post("/login", authRateLimiter, asyncHandler(login));
+router.post("/register", authRateLimiter, asyncHandler(register));
 router.post("/logout", asyncHandler(logout));
 router.get("/me", authenticate, asyncHandler(getCurrentUser));
 

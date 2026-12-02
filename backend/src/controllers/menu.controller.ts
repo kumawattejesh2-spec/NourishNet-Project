@@ -7,13 +7,17 @@ function resolveMessId(req: Request): string {
 }
 
 export async function getTodayMenu(req: Request, res: Response) {
-  const meals = await menuService.getTodayMenu(resolveMessId(req), false);
-  res.json({ success: true, data: { meals } });
+  const messId = resolveMessId(req);
+  const meals = await menuService.getTodayMenu(messId, false);
+  const meta = menuService.getCommonDailyItems(messId);
+  res.json({ success: true, data: { meals, ...meta } });
 }
 
 export async function getWeeklyMenu(req: Request, res: Response) {
-  const meals = await menuService.getWeeklyMenu(resolveMessId(req), false);
-  res.json({ success: true, data: { meals } });
+  const messId = resolveMessId(req);
+  const meals = await menuService.getWeeklyMenu(messId, false);
+  const meta = menuService.getCommonDailyItems(messId);
+  res.json({ success: true, data: { meals, ...meta } });
 }
 
 export async function getAdminMenu(req: Request, res: Response) {

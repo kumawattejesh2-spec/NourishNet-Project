@@ -11,6 +11,7 @@ import reportsRoutes from "./reports.routes";
 import announcementRoutes from "./announcement.routes";
 import notificationRoutes from "./notification.routes";
 import adminRoutes from "./admin.routes";
+import superRoutes from "./super.routes";
 
 const router = Router();
 router.get("/health", (_req, res) =>
@@ -31,5 +32,6 @@ router.use("/reports", reportsRoutes);
 router.use("/announcements", announcementRoutes);
 router.use("/notifications", notificationRoutes);
 router.use("/admin", adminRoutes);
+router.use("/super", superRoutes);
 
 export default router;

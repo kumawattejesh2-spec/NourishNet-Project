@@ -1,11 +1,12 @@
 import crypto from "crypto";
 import { env } from "../config/env";
+import { UserRole } from "../types/domain.types";
 
 const SECRET = env.JWT_SECRET;
 
 export interface TokenPayload {
   id: string;
-  role: "mess_admin";
+  role: UserRole;
   messId: string;
   email: string;
   name: string;
@@ -14,7 +15,7 @@ export interface TokenPayload {
 
 export function signToken(user: {
   id: string;
-  role: "mess_admin";
+  role: UserRole;
   messId: string;
   email: string;
   name: string;
@@ -33,7 +34,7 @@ export function verifyToken(token: string): TokenPayload | null {
     const expectedSig = crypto.createHmac("sha256", SECRET).update(`${header}.${payload}`).digest("base64url");
     if (signature !== expectedSig) return null;
     const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as TokenPayload;
-    if (decoded.role !== "mess_admin") return null;
+    if (!["student", "mess_admin", "super_admin"].includes(decoded.role)) return null;
     if (decoded.exp && decoded.exp < Math.floor(Date.now() / 1000)) return null;
     return decoded;
   } catch {
